@@ -90,7 +90,9 @@ const ctx = {
 };
 
 if (name !== 'usage-stats') throw new Error('unexpected plugin name');
-if (inject.join(',') !== 'webServer,connection,sessionQuery') throw new Error('unexpected inject');
+// `connection` must not be a hard dependency: DSH 0.3 has no Host-side connection
+// service, so listing it would keep the plugin inactive forever.
+if (inject.join(',') !== 'webServer,sessionQuery') throw new Error('unexpected inject');
 
 apply(ctx);
 if (registered.length !== 1) throw new Error('expected one route');
@@ -183,7 +185,51 @@ check('filter options scopes', payload.filters.scopes, { all: 4, root: 3, sub: 1
 check('POST rejected', (await call('POST', '/usage-stats/summary')).status, 405);
 check('refresh accepted', (await call('GET', '/usage-stats/summary?refresh=1&range=7')).status, 200);
 
-await new Promise((resolve) => setTimeout(resolve, 80));
+// Dual Host fence. DSH 0.2 answers through `connection.requestRejection`; DSH 0.3
+// deleted that method and authorizes the route itself, where a missing `auth`
+// policy means `required`. Both shapes must work, and neither may send a field
+// the other release does not understand.
+const routeOf = async (get) => {
+  const routes = [];
+  const module = await import(`../index.js?fence=${Math.random()}`);
+  module.apply({
+    effect: (callback) => { callback(); return () => {}; },
+    on: () => () => {},
+    webServer: { register: (route) => { routes.push(route); return () => {}; } },
+    ...(get === undefined ? {} : { get }),
+    sessionQuery: {
+      listSessions: async () => [],
+      readSession: async () => { throw new Error('no sessions in this fixture'); },
+    },
+  });
+  return routes[0];
+};
+const ask = (route) => new Promise((resolve) => {
+  const res = {
+    statusCode: 0,
+    headers: {},
+    setHeader(key, value) { this.headers[key] = value; },
+    end(chunk) { resolve({ status: this.statusCode, body: chunk === undefined ? '' : String(chunk) }); },
+  };
+  Promise.resolve(route.handler({ method: 'GET', url: '/usage-stats/summary?range=7', headers: {} }, res))
+    .then(() => resolve({ status: res.statusCode }), (error) => resolve({ status: `threw: ${error}` }));
+});
+
+const legacyRefused = await routeOf(() => ({ requestRejection: () => 401 }));
+check('0.2 fence refuses with its own status', (await ask(legacyRefused)).status, 401);
+check('0.2 route carries no auth field', 'auth' in legacyRefused, false);
+
+const legacyOpen = await routeOf(() => ({ requestRejection: () => undefined }));
+check('0.2 fence allows an authenticated request', (await ask(legacyOpen)).status, 200);
+
+const modern = await routeOf(() => undefined);
+check('0.3 host without a connection service still answers', (await ask(modern)).status, 200);
+check('0.3 route relies on the default auth policy', 'auth' in modern, false);
+
+const hostWithoutGet = await routeOf(undefined);
+check('a host without ctx.get still answers', (await ask(hostWithoutGet)).status, 200);
+
+
 
 rmSync(home, { recursive: true, force: true });
 

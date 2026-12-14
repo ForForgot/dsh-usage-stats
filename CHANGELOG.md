@@ -2,6 +2,33 @@
 
 All notable changes to this package. Versions follow [semver](https://semver.org/).
 
+## 2.3.0 — 2026-12-14
+
+Runs on DSH 0.3 as well as 0.2. On 0.3 the plugin was refused outright: its peer
+ranges stopped at `<0.3.0-0`, and one Host API it used had been deleted.
+
+- **The route fence follows the Host instead of a fixed API.** DSH 0.2 requires a
+  Host plugin to call `ctx.connection.requestRejection(req)` on every route
+  request; DSH 0.3 removed that method and authorizes the route itself, where a
+  missing `auth` policy already means `required`. The plugin now reaches the
+  service through `ctx.get('connection')` and fences manually only when it is
+  there. On 0.3 the framework does it, so a route registered without an `auth`
+  field stays fenced on both releases — and 0.2 never receives a property it does
+  not understand.
+- **`connection` is no longer a hard dependency.** It is a Client service on 0.3,
+  so listing it in `inject` would have kept the plugin permanently inactive on
+  every 0.3 Host. `inject` is now `['webServer', 'sessionQuery']`.
+- **Peer ranges widened to `>=0.2.0-0 <0.4.0-0`** for all six declared DSH
+  packages. All six still exist at `0.3.0-rc.1`; only the range string was stale.
+- Verified on `0.3.0-rc.1`: `sessionQuery.listSessions` / `readSession` /
+  `observeSession`, `sessionPersistence.stat` / `list`, the JSONL revision format
+  (`dev:ino:size:mtimeNs:ctimeNs`) and `location.kind`, the `(session, event)`
+  emission, `slots.inject` / `slots.register`, `layout.selectPanel`, the
+  `sidebar.panellist` and `main` slots, and all fourteen theme tokens are
+  unchanged. `inspectSession` was removed and was never used here.
+- New host assertions cover the dual fence: a 0.2 Host that refuses, one that
+  allows, a 0.3 Host with no connection service, and a Host without `ctx.get`.
+
 ## 2.2.1 — 2026-11-17
 
 Fixes the panel showing `读取用量数据失败：Failed to fetch` after it had been left

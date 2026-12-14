@@ -6,7 +6,7 @@ DeepSeek Harness 桌面版（Web UI）的用量仪表盘插件：侧边栏多一
 支持工作区/任务筛选、刷新与 CSV / JSON 导出。
 
 界面与信息结构参考 [lanlandeli/dsh-usage-stats](https://github.com/lanlandeli/dsh-usage-stats)（MIT）；
-数据层是按 dsh 0.2.1-rc.2 的现行接口重写的，不依赖它的旧运行时。
+数据层是按 dsh 0.2.x / 0.3.x 的现行接口重写的，不依赖它的旧运行时。
 
 ## 数据来源
 
@@ -26,7 +26,10 @@ DeepSeek Harness 桌面版（Web UI）的用量仪表盘插件：侧边栏多一
 - 写出的只有 `$DSH_HOME/usage-stats/` 两个 JSON：`folds.json`（每会话聚合）与
   `recent-calls.json`（最近 100 次调用）。写入使用 0600、目录 0700（POSIX 生效；Windows 上
   权限由用户配置文件目录继承的 ACL 决定，即只有你本人可读）。
-- HTTP 面只有一条只读路由，且位于宿主 `connection.requestRejection` 之后（未认证请求 401）。
+- HTTP 面只有一条只读路由，且带鉴权围栏。围栏跟着宿主走：DSH 0.2 需要插件调用
+  `connection.requestRejection`（未认证请求 401），DSH 0.3 删除了该方法、改为宿主在路由注册
+  阶段自行鉴权（缺少 `auth` 策略即等于 `required`），所以新版由框架拒绝、老版由插件拒绝，
+  两者都不会出现无围栏的路由。
 - 仓库自带 `npm run check:secrets`（CI 与 `npm test` 都会跑），扫描被跟踪文件里的 npm/GitHub
   token、私钥块、`_authToken` 赋值、`*_key/secret/password` 赋值，以及**绝对 Windows 用户路径**
   （防止把本机用户名带进公开仓库）。`.gitignore` 已排除 `.npmrc`、`.env*`、`*.pem`、`*.key` 等。
@@ -39,8 +42,7 @@ DeepSeek Harness 桌面版（Web UI）的用量仪表盘插件：侧边栏多一
 | `client.js`（浏览器半） | 在 `sidebar.panellist` 加导航图标、在 `main` 注册 `usage-stats` 整页面板并渲染看板 |
 | `cordis.patch.yml` | 装配一行宿主入口；浏览器半由 `dsh.client` 声明被发现 |
 
-接口位于 `ctx.connection.requestRejection` 之后才响应，与其它 `/api` 路由同一道
-Host/Origin 与登录令牌围栏。
+路由只有通过宿主的鉴权之后才响应，与其它 `/api` 路由同一道 Host/Origin 与登录令牌围栏。
 
 ## 安装
 
@@ -59,14 +61,22 @@ dsh plugin --profile desktop add "<此目录>" -w
 或在 Harness 内由插件管理器以本地目录安装为本 bundle。装完 **完全退出 Harness Desktop
 再启动**（宿主半是进程内模块），浏览器 `Ctrl+F5` 刷新一次。
 
-兼容性由 `package.json` 的 `peerDependencies` 声明（`>=0.2.0-0 <0.3.0-0`，包含 0.2.x 预发布版）；
-运行时大版本不匹配时，插件管理器会在安装阶段拒绝，而不是装完才坏。
+兼容性由 `package.json` 的 `peerDependencies` 声明（`>=0.2.0-0 <0.4.0-0`，覆盖 0.2.x 与 0.3.x
+及其预发布版）；运行时大版本不匹配时，插件管理器会在安装阶段拒绝，而不是装完才坏。
 清单里的 `dsh.client.inject` 只列“必须先加载”的包（layout / sidebar）；浏览器半用到的
 `slots` / `locale` / `layout` 服务由 client runtime 提供，插件在自身 `inject` 里声明并等待它们就绪。
 
-已验证的运行时：**DSH 0.2.1-rc.2、0.2.1-rc.3**（Windows Desktop）。两次升级都实测过：Loader 行
-`fiberPhase: active`、路由 401、`sidebar.panellist` 与 `main` 的 slot 注册 active、聚合卡片有数据、
-实时调用明细能取到升级后产生的调用。
+已验证的运行时（Windows Desktop）：
+
+| 版本 | 结论 |
+|---|---|
+| 0.2.1-rc.2、0.2.1-rc.3、0.2.2-rc.1、0.2.2-rc.3、0.2.2-rc.5 | 可用 |
+| 0.3.0-rc.1 | 可用（2.3.0 起）。2.2.x 会被拒：peer 范围为 `<0.3.0-0`，且 `ctx.connection.requestRejection` 已被删除 |
+
+每次升级都实测过：Loader 行 `fiberPhase: active`、路由鉴权生效（未认证被拒）、
+`sidebar.panellist` 与 `main` 的 slot 注册 active、聚合卡片有数据、实时调用明细能取到
+升级后产生的调用。0.3 的 `sessionPersistence` / `sessionQuery` 契约、JSONL revision 格式、
+`(session, event)` 事件签名与全部主题 token 均与 0.2 一致，因此 revision 门控无需改动。
 
 ## 口径与细节
 
@@ -105,7 +115,7 @@ dsh plugin --profile desktop add "<此目录>" -w
   卡片上的 `summary.totalTokens` 是全历史总量，两者本来就不该相等）。
 - 趋势图 7 天默认柱状、30 天默认折线，右上角可在两种图形间切换，切换只影响当前范围。
 - **每次进入这个面板都从「最近 7 天 + 柱状图」开始**：范围与图形是面板内的临时状态，
-  切走再回来不会记住上次选到 30 天／折线（面板切换时组件会重新挂载，0.2.1-rc.3 上实测）。
+  切走再回来不会记住上次选到 30 天／折线（面板切换时组件会重新挂载，0.2.x 与 0.3.0-rc.1 上实测）。
   面板重新挂载时也会重新取一次数据，但因为聚合是增量维护的，那一次请求只读内存。
 - 「Tokens 用量」卡片的主数字是 `输入 + 输出 + 缓存读 + 缓存写`，副标题把三项都写出来，
   避免把总数误当成「输入+输出」而对不上（在走缓存的会话里，缓存读取通常是大头）。

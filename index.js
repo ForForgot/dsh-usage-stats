@@ -29,10 +29,16 @@ import { dirname, join } from 'node:path';
 export const name = 'usage-stats';
 
 /**
- * The route carrier, the trust fence guarding it, the log reader, and the
- * committed-event feed the live call ring subscribes to.
+ * The route carrier, the log reader, and the committed-event feed the live call
+ * ring subscribes to.
+ *
+ * `connection` is deliberately absent. DSH 0.2 guarded a Host route by calling
+ * `ctx.connection.requestRejection(req)`; DSH 0.3 deleted that method and moved
+ * the fence into the route registration (`WebRoute.auth`, default `required`),
+ * and `connection` there is a Client service, so listing it here would keep this
+ * plugin permanently inactive. It is reached through `ctx.get()` instead.
  */
-export const inject = ['webServer', 'connection', 'sessionQuery'];
+export const inject = ['webServer', 'sessionQuery'];
 
 /** Absolute pathname the Host registers; the browser addresses it document-relative. */
 const ROUTE_PATH = '/usage-stats/summary';
@@ -1331,10 +1337,36 @@ function queryOf(req) {
   }
 }
 
+/**
+ * The Host's own request fence, on releases that still ship one.
+ *
+ * DSH 0.2 exposes `connection.requestRejection(req)`, which answers the HTTP
+ * status to use (401 for an unauthenticated request) or undefined to allow.
+ * DSH 0.3 removed it: the framework authorizes the route itself and defaults
+ * `auth` to `required`, so a route registered without an `auth` policy is
+ * fenced exactly as before. Resolving this per request, rather than at load
+ * time, keeps working whichever of the two services the Host mounts, and keeps
+ * 0.2 profiles fenced instead of silently open.
+ */
+function manualFenceOf(ctx) {
+  let connection;
+  try {
+    connection = typeof ctx.get === 'function' ? ctx.get('connection') : undefined;
+  } catch {
+    // A Context without `get` is a Host too old to have the service: rely on `auth`.
+    return null;
+  }
+  if (!connection || typeof connection.requestRejection !== 'function') return null;
+  return connection;
+}
+
 /** Host plugin body. */
 export function apply(ctx) {
+  // One lookup per load: the service, when present, is mounted with the Host.
+  const fence = manualFenceOf(ctx);
   const rejected = (req, res) => {
-    const rejection = Reflect.get(ctx, 'connection').requestRejection(req);
+    if (fence === null) return false;
+    const rejection = fence.requestRejection(req);
     if (rejection === undefined) return false;
     res.statusCode = rejection;
     res.end();
@@ -1419,6 +1451,9 @@ export function apply(ctx) {
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
     path: ROUTE_PATH,
+    // No `auth` policy on purpose. DSH 0.3 reads a missing policy as `required`
+    // and answers 401/503 itself; DSH 0.2 has no such field, where passing one
+    // would be an unknown property and `rejected` above does the fencing.
     handler: (req, res) => {
       if (rejected(req, res)) return;
       if (req.method !== 'GET') {
