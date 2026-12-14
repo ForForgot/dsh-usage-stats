@@ -65,7 +65,7 @@ const check = (label, actual, expected) => {
   if (JSON.stringify(actual) !== JSON.stringify(expected)) failures.push(`${label}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
 };
 
-function emit(index, withReplay = true) {
+function emit(index, withReplay = true, modern = false) {
   const sessionId = index % 2 === 0 ? 'session-even' : 'session-odd';
   const cwd = index % 2 === 0 ? 'E:\\work\\alpha' : 'E:\\work\\beta';
   const session = { id: sessionId, header: { id: sessionId, cwd } };
@@ -85,7 +85,13 @@ function emit(index, withReplay = true) {
           provider: 'gateway-alpha',
           model: 'route-model-a',
           ...(withReplay
-            ? { replayState: { blocks: [], response: { model: 'route-model-a', responseModel: 'deepseek-flash' } } }
+            ? {
+              replayState: modern
+                // The pi-ai build shipped with DSH 0.3 stopped recording
+                // `responseModel`; the envelope keeps only the requested model.
+                ? { blocks: [], response: { kind: 'pi-ai', version: 2, model: 'route-model-a' } }
+                : { blocks: [], response: { model: 'route-model-a', responseModel: 'deepseek-flash' } },
+            }
             : {}),
         },
       },
@@ -118,19 +124,26 @@ check('scope=root drops the subagent call', rootBefore.calls.length, 0);
 for (let index = 0; index < 150; index += 1) emit(index);
 // The newest call carries no upstream answer: its name can only come from the route.
 emit(150, false);
+// Then a call shaped like DSH 0.3's: a pi-ai envelope whose `model` is the
+// requested route and which no longer records `responseModel` at all.
+emit(151, true, true);
 
 const payload = await get('/usage-stats/summary?range=7');
 
 
 check('calls capped at 100', payload.calls.length, 100);
 check('newest first', payload.calls[0].time > payload.calls[99].time, true);
-check('newest call is the last emitted', payload.calls[0].input, 100 + 150);
-check('oldest kept call', payload.calls[99].input, 100 + 51);
+check('newest call is the last emitted', payload.calls[0].input, 100 + 151);
+// A 0.3 envelope's `model` is the requested route, not a provider report.
+check('0.3 envelope yields no upstream name', payload.calls[0].actualModel, '');
+check('0.3 envelope is attributed to the route', payload.calls[0].modelSource, 'route');
+check('0.3 envelope still names the route', payload.calls[0].model, 'route-model-a');
+check('oldest kept call', payload.calls[99].input, 100 + 52);
 check('duration from step/start', payload.calls[1].durationMs, 250);
-check('upstream-reported model', payload.calls[1].actualModel, 'deepseek-flash');
-check('route-only call has no upstream name', payload.calls[0].actualModel, '');
-check('model source: route', payload.calls[0].modelSource, 'route');
-check('model source: upstream', payload.calls[1].modelSource, 'upstream');
+check('upstream-reported model', payload.calls[2].actualModel, 'deepseek-flash');
+check('route-only call has no upstream name', payload.calls[1].actualModel, '');
+check('model source: route', payload.calls[1].modelSource, 'route');
+check('model source: upstream', payload.calls[2].modelSource, 'upstream');
 check('provider recorded', payload.calls[1].provider, 'gateway-alpha');
 check('no effort field', 'effort' in payload.calls[0], false);
 check('no cwd leaked into the row', 'cwd' in payload.calls[0], false);
@@ -156,7 +169,7 @@ try {
 }
 check('cache file version', saved && saved.version, 1);
 check('cache file keeps 100 calls', saved && saved.calls.length, 100);
-check('cache file newest last', saved && saved.calls[99].input, 100 + 150);
+check('cache file newest last', saved && saved.calls[99].input, 100 + 151);
 check('cache keeps the model source', saved && saved.calls[99].modelSource, 'route');
 
 // Restart: a fresh module instance reading the same DSH_HOME must restore it.
@@ -167,8 +180,8 @@ const second = await import('../index.js?restart=1');
 second.apply(makeContext());
 const restarted = await get('/usage-stats/summary?range=7');
 check('restored after restart', restarted.calls.length, 100);
-check('restored newest row', restarted.calls[0].input, 100 + 150);
-check('restored oldest row', restarted.calls[99].input, 100 + 51);
+check('restored newest row', restarted.calls[0].input, 100 + 151);
+check('restored oldest row', restarted.calls[99].input, 100 + 52);
 
 // A file written by another schema must be ignored, not half-read.
 writeFileSync(file, JSON.stringify({ version: 99, calls: [{ time: 1, input: 1 }] }), 'utf8');

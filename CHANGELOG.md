@@ -2,6 +2,48 @@
 
 All notable changes to this package. Versions follow [semver](https://semver.org/).
 
+## 3.0.0 — 2026-12-14
+
+The DSH 0.3 generation of this plugin. A major release because the Host interface
+it targets changed, not because anything was removed: 2.x keeps working on 0.2
+releases, and this one runs on both.
+
+- **Route fence follows the Host.** DSH 0.2 requires a Host plugin to call
+  `ctx.connection.requestRejection(req)` on every route request; DSH 0.3 deleted
+  that method and authorizes the route itself, where a missing `auth` policy
+  already means `required`. The plugin now resolves the service through
+  `ctx.get('connection')` and fences manually only when it is actually there, so
+  the route is never unfenced on either release. This capability check *is* the
+  version discriminator: DSH exposes no runtime version to a plugin
+  (`APP_IDENTITY.version` is a build constant), and the two releases differ in
+  exactly this service.
+- **`connection` is no longer a hard dependency.** It is a Client service on 0.3,
+  so listing it in `inject` kept the plugin permanently inactive on every 0.3
+  Host, whatever its peer range said. `inject` is now
+  `['webServer', 'sessionQuery']`.
+- **Peer ranges widened to `>=0.2.0-0 <0.4.0-0`.** All six declared DSH packages
+  still exist at `0.3.0-rc.1`; only the range string was stale.
+- **The call table no longer claims an upstream model name it does not have.**
+  A pi-ai replay envelope records the *requested* model in `model` and the
+  provider's answer in `responseModel`. DSH 0.3's pi-ai build stopped writing
+  `responseModel` — across the 264 assistant messages since the upgrade, zero
+  carry it — so the requested name was being read as a provider report and every
+  row said "model name reported by the upstream response" while repeating the
+  route. Inside a `pi-ai` envelope only `responseModel` counts now; without it the
+  row falls back to the route name, which is what the UI already labels as
+  "upstream silent". Calls recorded before the upgrade keep their real names.
+- **Also verified on 0.3.0-rc.1** (all unchanged, so no data-layer work): 
+  `sessionQuery.listSessions` / `readSession` / `observeSession`,
+  `sessionPersistence.stat` / `list`, the JSONL revision format
+  `dev:ino:size:mtimeNs:ctimeNs` with `location.kind: 'jsonl'`, the
+  `observeSession().cursor` formula, `session/event` emitted as
+  `(session, event)`, `assistant/message`, `slots.inject` / `slots.register`,
+  `layout.selectPanel`, the `sidebar.panellist` and `main` slots, and all fourteen
+  theme tokens. `sessionQuery.inspectSession` was removed and was never used here.
+- New assertions: the dual fence (a 0.2 Host that refuses, one that allows, a 0.3
+  Host with no connection service, a Host without `ctx.get`), and a 0.3-shaped
+  call envelope that must not be attributed to the upstream.
+
 ## 2.3.0 — 2026-12-14
 
 Runs on DSH 0.3 as well as 0.2. On 0.3 the plugin was refused outright: its peer

@@ -71,7 +71,7 @@ dsh plugin --profile desktop add "<此目录>" -w
 | 版本 | 结论 |
 |---|---|
 | 0.2.1-rc.2、0.2.1-rc.3、0.2.2-rc.1、0.2.2-rc.3、0.2.2-rc.5 | 可用 |
-| 0.3.0-rc.1 | 可用（2.3.0 起）。2.2.x 会被拒：peer 范围为 `<0.3.0-0`，且 `ctx.connection.requestRejection` 已被删除 |
+| 0.3.0-rc.1 | 可用（3.0.0 起）。2.x 会被拒：peer 范围为 `<0.3.0-0`，且 `ctx.connection.requestRejection` 已被删除 |
 
 每次升级都实测过：Loader 行 `fiberPhase: active`、路由鉴权生效（未认证被拒）、
 `sidebar.panellist` 与 `main` 的 slot 注册 active、聚合卡片有数据、实时调用明细能取到
@@ -154,9 +154,13 @@ dsh plugin --profile desktop add "<此目录>" -w
     时间（含工具执行与重试）**，不是单次模型请求的延迟；模型列在两者不同时显示
     `请求的模型 → 上游自报的模型`。
   - **上游模型名是尽力而为**：取自 `assistant/message` 的
-    `source.replayState.response.responseModel`，这是 llm-pi-ai 适配器保留的原始响应字段；
-    取不到时整列只显示请求路由，每条记录同时带 `modelSource: 'upstream' | 'route'`，
-    鼠标悬停模型列会显示来源。网关若把别名写回 `model`，这里同样只能看到别名。
+    `source.replayState.response.responseModel`，这是 llm-pi-ai 适配器保留的原始响应字段。
+    该 envelope 里的 `model` 按契约就是**请求时的模型**（`model: requestedModel`），
+    所以只有 `responseModel` 能证明上游答案；它缺失时整列只显示请求路由，
+    每条记录带 `modelSource: 'upstream' | 'route'`，鼠标悬停模型列会显示来源。
+    ⚠️ **DSH 0.3 起这个字段不再写入**：本机 2026-12-11 之后的 264 条 `assistant/message`
+    里 0 条带它（此前网关会回报 `deepseek-flash`），所以新版日志里只能看到路由名——
+    这是上游/适配器不再提供该信息，不是插件取不到。升级前记录的调用仍保留真实模型名。
   - **清空历史明细**：先完全退出 Harness，再删除该文件；在运行中删除没有用——内存里的窗口会在下一次落盘时把它连同新记录一起写回来。
 - 插件版本与宿主接口不匹配时（例如刚更新还没重启），页面会提示「插件已更新，请重启」；
   只缺调用明细时，那一块会单独提示需要重启，其余照常显示。

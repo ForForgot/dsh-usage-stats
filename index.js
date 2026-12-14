@@ -238,9 +238,13 @@ function emptyCell() {
 /**
  * Model identity inside a replay envelope, when the adapter kept one.
  *
- * The llm-pi-ai adapter stores `{ kind, api, model, responseModel, … }`:
- * `model` is the route that was requested and `responseModel` is what the
- * upstream answered with. The answered name wins.
+ * The llm-pi-ai adapter stores `{ kind: 'pi-ai', api, model, responseModel?, … }`.
+ * In that envelope `model` is by contract the *requested* model
+ * (`model: requestedModel`), so it can never prove what the upstream answered;
+ * only `responseModel`, written when the provider actually reported one, can.
+ * Older DSH releases filled it — the gateway answered `deepseek-flash` for the
+ * `xtool-if-sonnet-400` route — while the pi-ai build shipped with 0.3 stopped,
+ * so those calls now legitimately have no upstream name to show.
  */
 function reportedModelOf(value, depth) {
   if (depth > 3 || value === null || value === undefined) return '';
@@ -261,6 +265,10 @@ function reportedModelOf(value, depth) {
     const inner = reportedModelOf(value.response, depth + 1);
     if (inner) return inner;
   }
+  // Past this point the only `model` left would be the requested one: reporting it
+  // would label every call "reported by the upstream response" while repeating the
+  // route name. A pi-ai envelope therefore stops here when `responseModel` is absent.
+  if (value.kind === 'pi-ai') return '';
   if (typeof value.model === 'string' && value.model !== '') return value.model;
   if (value.message && typeof value.message === 'object') {
     const inner = reportedModelOf(value.message, depth + 1);
