@@ -2,6 +2,15 @@
 
 All notable changes to this package. Versions follow [semver](https://semver.org/).
 
+## 3.0.1 — 2026-12-15
+
+Documentation only; no code change.
+
+- README is now bilingual: `README.md` is English (and is what npm shows), and the
+  Chinese text moved to `README.zh.md`. Both start with a language switch link.
+- `README.zh.md` is listed in the package's `files` so it ships and stays reachable
+  from the npm page's Chinese link.
+
 ## 3.0.0 — 2026-12-14
 
 The DSH 0.3 generation of this plugin. A major release because the Host interface

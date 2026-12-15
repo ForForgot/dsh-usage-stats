@@ -1,225 +1,326 @@
-# 使用统计 · dsh-usage-stats
+# Usage Statistics · dsh-usage-stats
 
-DeepSeek Harness 桌面版（Web UI）的用量仪表盘插件：侧边栏多一个 **使用统计** 面板，
-点开是一整页用量看板 —— 六张累计指标卡、近一年热力图、按天 Token 趋势（柱状 / 折线可切）、
-模型占比环形图、Token 构成、调用明细（最近 100 次，20 条一页），
-支持工作区/任务筛选、刷新与 CSV / JSON 导出。
+**English** | [中文](README.zh.md)
 
-界面与信息结构参考 [lanlandeli/dsh-usage-stats](https://github.com/lanlandeli/dsh-usage-stats)（MIT）；
-数据层是按 dsh 0.2.x / 0.3.x 的现行接口重写的，不依赖它的旧运行时。
+A usage dashboard plugin for the DeepSeek Harness desktop Web UI: the sidebar gains a
+**Usage Statistics** panel, and opening it gives a full-page usage view — six lifetime
+metric cards, a one-year activity heatmap, a daily token trend (bars or monotone lines),
+a model-share donut, a token composition breakdown, and a call-detail table (the last
+100 calls, 20 per page), with workspace/task filters, a refresh button, and CSV / JSON
+export.
 
-## 数据来源
+The layout and information structure follow
+[lanlandeli/dsh-usage-stats](https://github.com/lanlandeli/dsh-usage-stats) (MIT); the
+data layer is rewritten against the current dsh 0.2.x / 0.3.x interfaces and does not
+depend on that project's legacy runtime.
 
-- 聚合（累计 / 热力图 / 趋势 / 模型占比）来自会话日志：每条 `assistant/message` 事件携带
-  provider 上报的 `usage`（input / output / cache-read / cache-write）与 `source.model`。
-- **调用明细不是扫描出来的**：它来自宿主实时的 `session/event` 提交流，是一个容量 100 的
-  滚动窗口（本文档下方说明）。
-- token 数 = input + output + cache 读 + cache 写；reasoning 已含在 output 内，不重复计。
-- 分叉会话通过 `inheritedEventCount` 跳过继承前缀，父子不重复计入。
-- 全部在本机计算，配置与索引文件只写在本机 `$DSH_HOME`，不上传任何服务器。
+## Data sources
 
-## 凭据与隐私
+- Aggregates (lifetime / heatmap / trend / model share) come from session logs: every
+  `assistant/message` event carries the provider-reported `usage` (input / output /
+  cache-read / cache-write) and `source.model`.
+- **The call table is not produced by a scan**: it comes from the Host's live
+  `session/event` feed and is a rolling window of 100 calls (described below).
+- Tokens = input + output + cache read + cache write; reasoning is already inside output
+  and is not counted twice.
+- Forked sessions skip their inherited prefix via `inheritedEventCount`, so a parent and
+  its fork are never double counted.
+- Everything is computed locally; configuration and index files are written only under
+  the local `$DSH_HOME` and never uploaded anywhere.
 
-- 插件**不读取任何凭据**：不碰 `~/.dsh/.credentials.yaml`，不读取 `ANTHROPIC_*` /
-  `OPENAI_*` / `XTOOLTECH_*` 之类的 API Key 环境变量；它只用 `DSH_HOME` 一个变量定位状态目录，
-  其余信息全部来自 `sessionQuery` 与 `session/event`。
-- 写出的只有 `$DSH_HOME/usage-stats/` 两个 JSON：`folds.json`（每会话聚合）与
-  `recent-calls.json`（最近 100 次调用）。写入使用 0600、目录 0700（POSIX 生效；Windows 上
-  权限由用户配置文件目录继承的 ACL 决定，即只有你本人可读）。
-- HTTP 面只有一条只读路由，且带鉴权围栏。围栏跟着宿主走：DSH 0.2 需要插件调用
-  `connection.requestRejection`（未认证请求 401），DSH 0.3 删除了该方法、改为宿主在路由注册
-  阶段自行鉴权（缺少 `auth` 策略即等于 `required`），所以新版由框架拒绝、老版由插件拒绝，
-  两者都不会出现无围栏的路由。
-- 仓库自带 `npm run check:secrets`（CI 与 `npm test` 都会跑），扫描被跟踪文件里的 npm/GitHub
-  token、私钥块、`_authToken` 赋值、`*_key/secret/password` 赋值，以及**绝对 Windows 用户路径**
-  （防止把本机用户名带进公开仓库）。`.gitignore` 已排除 `.npmrc`、`.env*`、`*.pem`、`*.key` 等。
+## Credentials and privacy
 
-## 结构
+- The plugin **reads no credentials**: it does not touch `~/.dsh/.credentials.yaml` and
+  does not read `ANTHROPIC_*` / `OPENAI_*` / `XTOOLTECH_*` API-key environment variables.
+  It uses exactly one environment variable, `DSH_HOME`, to locate its state directory;
+  everything else comes from `sessionQuery` and `session/event`.
+- The only files it writes are two JSON files under `$DSH_HOME/usage-stats/`:
+  `folds.json` (per-session aggregates) and `recent-calls.json` (the last 100 calls).
+  Files are written with mode 0600 and the directory with 0700 (honoured on POSIX;
+  on Windows permissions come from the ACL inherited from the user profile directory,
+  so only you can read them).
+- There is exactly one read-only HTTP route, and it is fenced by the Host's own
+  authorization. The fence follows the Host: DSH 0.2 requires the plugin to call
+  `connection.requestRejection` (unauthenticated requests get 401); DSH 0.3 removed
+  that method and authorizes the route itself at registration (a missing `auth` policy
+  already means `required`). So the newer Host rejects centrally and the older one lets
+  the plugin reject — neither leaves the route unfenced.
+- The repository ships `npm run check:secrets` (run by CI and by `npm test`), which
+  scans tracked files for npm/GitHub tokens, private-key blocks, `_authToken` and
+  `*_key`/`secret`/`password` assignments, and **absolute Windows user paths** (to keep
+  local usernames out of a public repository). `.gitignore` excludes `.npmrc`, `.env*`,
+  `*.pem`, `*.key`, and similar.
 
-| 位置 | 作用 |
+## Structure
+
+| Path | Purpose |
 |---|---|
-| `index.js`（宿主半） | 注册 `GET /usage-stats/summary`：增量聚合（live 事件累加 + 按 revision 门控的补扫 + `folds.json` 持久化），实时调用窗口，导出与筛选选项 |
-| `client.js`（浏览器半） | 在 `sidebar.panellist` 加导航图标、在 `main` 注册 `usage-stats` 整页面板并渲染看板 |
-| `cordis.patch.yml` | 装配一行宿主入口；浏览器半由 `dsh.client` 声明被发现 |
+| `index.js` (Host half) | Registers `GET /usage-stats/summary`: incremental aggregation (live events plus revision-gated rescans and `folds.json` persistence), the rolling call window, export and filter options |
+| `client.js` (browser half) | Adds the sidebar icon in `sidebar.panellist`, registers the full-page `usage-stats` panel in `main`, and renders the dashboard |
+| `cordis.patch.yml` | Assembles one Host entry row; the browser half is discovered through the `dsh.client` declaration |
 
-路由只有通过宿主的鉴权之后才响应，与其它 `/api` 路由同一道 Host/Origin 与登录令牌围栏。
+The route answers only after the Host has authorized the request, behind the same
+Host/Origin and session-token fence as the other `/api` routes.
 
-## 安装
+## Install
 
-发布到 npm 之后：
+From npm (published):
 
 ```powershell
 dsh plugin --profile desktop add @forforgot/dsh-usage-stats -w
 ```
 
-从本地目录（开发/未发布时）：
+From a local directory (development / before publishing):
 
 ```powershell
-dsh plugin --profile desktop add "<此目录>" -w
+dsh plugin --profile desktop add "<this directory>" -w
 ```
 
-或在 Harness 内由插件管理器以本地目录安装为本 bundle。装完 **完全退出 Harness Desktop
-再启动**（宿主半是进程内模块），浏览器 `Ctrl+F5` 刷新一次。
+Either way, **fully quit Harness Desktop and start it again** (the Host half is an
+in-process module), then refresh the browser once with `Ctrl+F5`.
 
-兼容性由 `package.json` 的 `peerDependencies` 声明（`>=0.2.0-0 <0.4.0-0`，覆盖 0.2.x 与 0.3.x
-及其预发布版）；运行时大版本不匹配时，插件管理器会在安装阶段拒绝，而不是装完才坏。
-清单里的 `dsh.client.inject` 只列“必须先加载”的包（layout / sidebar）；浏览器半用到的
-`slots` / `locale` / `layout` 服务由 client runtime 提供，插件在自身 `inject` 里声明并等待它们就绪。
+Compatibility is declared in `package.json` `peerDependencies`
+(`>=0.2.0-0 <0.4.0-0`, covering 0.2.x and 0.3.x and their prereleases). When the runtime
+major does not match, the plugin manager refuses at install time instead of breaking
+after installation. The manifest's `dsh.client.inject` lists only packages that must
+load first (layout / sidebar); the `slots` / `locale` / `layout` services the browser
+half uses come from the client runtime, and the plugin declares them in its own `inject`
+and waits for them.
 
-已验证的运行时（Windows Desktop）：
+Verified runtimes (Windows Desktop):
 
-| 版本 | 结论 |
+| Version | Result |
 |---|---|
-| 0.2.1-rc.2、0.2.1-rc.3、0.2.2-rc.1、0.2.2-rc.3、0.2.2-rc.5 | 可用 |
-| 0.3.0-rc.1 | 可用（3.0.0 起）。2.x 会被拒：peer 范围为 `<0.3.0-0`，且 `ctx.connection.requestRejection` 已被删除 |
+| 0.2.1-rc.2, 0.2.1-rc.3, 0.2.2-rc.1, 0.2.2-rc.3, 0.2.2-rc.5 | Works |
+| 0.3.0-rc.1 | Works (from 3.0.0). 2.x is refused: its peer range is `<0.3.0-0` and `ctx.connection.requestRejection` was removed |
 
-每次升级都实测过：Loader 行 `fiberPhase: active`、路由鉴权生效（未认证被拒）、
-`sidebar.panellist` 与 `main` 的 slot 注册 active、聚合卡片有数据、实时调用明细能取到
-升级后产生的调用。0.3 的 `sessionPersistence` / `sessionQuery` 契约、JSONL revision 格式、
-`(session, event)` 事件签名与全部主题 token 均与 0.2 一致，因此 revision 门控无需改动。
+Each upgrade was checked on the live installation: the Loader row reports
+`fiberPhase: active`, the route fence rejects unauthenticated requests, the
+`sidebar.panellist` and `main` slot registrations are active, the metric cards have
+data, and the call table picks up calls made after the upgrade. On 0.3 the
+`sessionPersistence` / `sessionQuery` contracts, the JSONL revision format, the
+`(session, event)` event signature, and all theme tokens are unchanged from 0.2, so the
+revision gate needed no changes.
 
-## 口径与细节
+## Semantics and details
 
-- **聚合是增量维护的，不是每次打开都重扫**：宿主订阅 `session/event`，每提交一条
-  `assistant/message` 就把它累加进对应会话的折叠结果（`applyEventToCell`，与整段折叠
-  `foldSession` 共用同一段逻辑，连"没有 usage 的消息也计入 messages"这种细节都共用）。因此：
-  - 运行期间**没有任何定时全量扫描**（旧版本每 5 分钟一次，已移除）；
-  - 打开面板读的是内存里的折叠结果，**不读日志**；单次请求成本是
-    `O(会话数 + 活跃天数 × 模型数)`，不是常数（当前 24 个会话实测约 2 ms）；
-  - **进程重启后不再重读没变过的日志**：每次启动先用 `sessionPersistence.list()` 取一份
-    每个会话的 revision（目录元数据 + 日志的头部帧，不解压正文），与 `folds.json` 里存着的
-    那份比较，一致就跳过。实测本机 24 个会话：完整读一遍（137 MB 明文、38k 事件）约 2.3 秒，
-    元数据扫描约 4 毫秒；
-  - 判定是**默认不信任**：只有 `location.kind === 'jsonl'`、且 revision 与 sizeBytes 都齐全才
-    允许跳过，任一项不符就照旧读取。所以换后端、旧版宿主、没有该服务时，行为与 2.1.x 完全一致；
-  - 正在运行的会话（`live`）文件可能落后于内存，改用 `observeSession()` 的 `cursor` 判断：
-    折叠游标已到日志末尾就跳过（该调用不拷贝事件、不读磁盘）；
-  - 兜底：`?refresh=1`、折叠语义版本变化（见 `FOLD_LOGIC_VERSION`）、以及**距上次全量已超 7 天**
-    时，强制完整重折一次。revision 跨进程可比是 JSONL 后端实现上的事实、不是服务契约的承诺，
-    这 7 天就是为此准备的；
-  - 运行期间新出现的会话只补扫它自己（多批并行读取，`BATCH_SIZE = 4`）；
-  - 已折叠的结果镜像到 `$DSH_HOME/usage-stats/folds.json`（约 1 KB/会话，防抖 2 秒、
-    卸载与退出时 flush），所以**重启后第一次打开立刻就有数字**。
-    **revision 只与它对应的那次折叠一起写**：读取失败或跳过的会话不会带上新的 revision，
-    否则下一次启动会误以为"这段日志已经折过了"而永久漏记。
-  - 折叠期间到达的实时事件不会丢也不会重复：该会话整个"正在读 → 结果发布"窗口都标记为
-    folding，事件先按会话缓冲（`tail`），在同步的提交阶段（`commitFold`）按 `event.seq`
-    重放；比快照新的内存结果也不会被旧快照覆盖。批量读取时慢会话不会拖累快会话的事件。
-- 工具栏的**刷新**按钮是真正的**全量重折**（`?refresh=1` 会忽略"已折过"的缓存逐个重读），
-  可用来在怀疑数字不对时强制对账。
-  会话列表还没拿到时显示 `正在读取会话列表…`，补扫时显示 `正在汇总 n/m 个会话…`；
-  两者都不会误报「没有可展示的用量数据」——只要实时调用窗口里有记录，明细就照常显示。
-- **范围选择器管的是图表区**：趋势图、模型用量（环形图 + 右侧模型行）、Token 构成都按所选
-  区间（最近 7 / 30 天）现算；**6 张卡片保持历史累计**（"最常用模型"也按全历史排名），
-  热力图固定是近一年。切换范围时环形图的中心总数与各模型占比一起变（`rangeTokens` 是区间总量，
-  卡片上的 `summary.totalTokens` 是全历史总量，两者本来就不该相等）。
-- 趋势图 7 天默认柱状、30 天默认折线，右上角可在两种图形间切换，切换只影响当前范围。
-- **每次进入这个面板都从「最近 7 天 + 柱状图」开始**：范围与图形是面板内的临时状态，
-  切走再回来不会记住上次选到 30 天／折线（面板切换时组件会重新挂载，0.2.x 与 0.3.0-rc.1 上实测）。
-  面板重新挂载时也会重新取一次数据，但因为聚合是增量维护的，那一次请求只读内存。
-- 「Tokens 用量」卡片的主数字是 `输入 + 输出 + 缓存读 + 缓存写`，副标题把三项都写出来，
-  避免把总数误当成「输入+输出」而对不上（在走缓存的会话里，缓存读取通常是大头）。
-- 环形图与右侧模型行用**同一份切片**：Top 3 + 「其他模型」，颜色一一对应，不会出现
-  「右侧列出 6 个模型、环图只有 3 个扇区」的错位。
-- 趋势图的模型序列取自**当前区间**（而非历史 Top N）：只在最近几天活跃的模型照样有线和图例；
-  超出配色数量的模型会并成「其他模型」一个序列，避免多模型撞同一个颜色。
-- 折线的形态参考 ZCode 与 kindred-7 的用法：**Fritsch–Carlson 单调三次插值**（等价于 Recharts
-  `type="monotone"`，不会像 Catmull-Rom 那样过冲）、1.6px 线宽、只画水平虚线网格、
-  Y 轴上限取**单模型单日峰值**（而非当天总量，否则多模型曲线会被压扁）、x 轴每约 6 天一个
-  日期标签、悬停显示竖向参考线 + 该日各模型数值（≤14 天时另有小圆点）。
-- 日期按宿主本地时区切分（与桌面客户端同一时钟）。
-- 热力图窗口长度由宿主提供（payload 的 `heatmapWeeks`），客户端不再自己写死 53 列；
-  左侧的星期缩写由 `Intl.DateTimeFormat` 按当前语言生成。
-- **主任务 / 子任务**按 DSH 的语义划分：`origin === 'subagent'` 或有正的 `delegationDepth`
-  才算子任务；**用户手动 fork 出来的会话仍算主任务**（它带 `parentSession`，但那是分叉标记，
-  只用于跳过继承前缀去重，不参与这条分类）。
-- 键盘可达性：热力图整体作为一个图片暴露给读屏（`role="img"` + 一句话摘要），
-  371 个格子与柱状图的柱子都不进 Tab 序，避免按几百次 Tab 才能到翻页按钮；调用明细表格
-  带 `scope="col"` 表头、翻页按钮有焦点描边；扫描进度不逐条朗读（`aria-live` 只在扫描结束后
-  生效），悬停气泡会被夹在视口内，不会在角落格子上跑到屏幕外。**已知限制**：热力图与趋势图
-  的单日数值只能用鼠标悬停查看，键盘与读屏用户拿到的是整图摘要而不是逐日数值。
-- 导出 CSV 会加 UTF-8 BOM（Excel 打开中文路径不乱码），对以 `= + - @` 开头的单元格加 `'`
-  前缀，避免模型名/路径被 Excel 当公式执行。
-- 会话日志**读不出来**（损坏、迁移中、临时占用）时该会话保留上一次的统计值，不会把已计入的
-  用量从总量里抹掉，并在 15 秒冷却后重试；而**会话被删除**（不再出现在 `listSessions` 里）时，
-  它的折叠结果会在下一次补扫/刷新时一并移除——统计跟着对话走。
-- **调用明细**是实时滚动窗口，不参与日志扫描：宿主订阅 `session/event`，每提交一条
-  带 `usage` 的 `assistant/message` 就记一条，容量由宿主给出（payload 的 `callsLimit`，
-  当前 100，超出即滚出最早一条）。
-  - 窗口镜像到 `$DSH_HOME/usage-stats/recent-calls.json`（约 20 KB，原子写、1.5 s 防抖；
-    插件卸载（禁用/升级）时再 flush 一次）。注意这是**全局文件**，多个 profile 共用；
-    进程被强杀时最多丢失最后 1.5 秒的记录。
-  - 页面 20 条一页，列顺序为 时间 / 模型 / 输入 / 输出 / 缓存率 / **步骤耗时** / 供应商，
-    不做筛选、排序或归组；耗时取 `step/start` → `assistant/message`，即**整个 step 的墙钟
-    时间（含工具执行与重试）**，不是单次模型请求的延迟；模型列在两者不同时显示
-    `请求的模型 → 上游自报的模型`。
-  - **上游模型名是尽力而为**：取自 `assistant/message` 的
-    `source.replayState.response.responseModel`，这是 llm-pi-ai 适配器保留的原始响应字段。
-    该 envelope 里的 `model` 按契约就是**请求时的模型**（`model: requestedModel`），
-    所以只有 `responseModel` 能证明上游答案；它缺失时整列只显示请求路由，
-    每条记录带 `modelSource: 'upstream' | 'route'`，鼠标悬停模型列会显示来源。
-    ⚠️ **DSH 0.3 起这个字段不再写入**：本机 2026-12-11 之后的 264 条 `assistant/message`
-    里 0 条带它（此前网关会回报 `deepseek-flash`），所以新版日志里只能看到路由名——
-    这是上游/适配器不再提供该信息，不是插件取不到。升级前记录的调用仍保留真实模型名。
-  - **清空历史明细**：先完全退出 Harness，再删除该文件；在运行中删除没有用——内存里的窗口会在下一次落盘时把它连同新记录一起写回来。
-- 插件版本与宿主接口不匹配时（例如刚更新还没重启），页面会提示「插件已更新，请重启」；
-  只缺调用明细时，那一块会单独提示需要重启，其余照常显示。
-- 扫描失败不会伪装成刷新：`updatedAt` 只在**成功**折叠或实时事件改变数字时前进，失败时保留上一次
-  成功时间（首次就失败则为空），并显示错误横幅；冷却 15 秒后由页面轮询自动重试，也可以点「重试」立即再试。
-  payload 里的 `lastScanMs` 是上一次成功折叠的耗时，用来判断语料规模带来的开销。
-- **界面上不显示「更新于 xx:xx」**：聚合成是实时维护的，一个时间戳只会让人误以为数字是旧的。
-  工具栏只在补扫进行时显示进度文案，其余时候留空；`updatedAt` 仍保留在 payload 里供排障用。
-  想强制对账就用工具栏的**刷新**。
-- **请求失败会自动重试**：宿主 HTTP 服务用的是 Node 默认的 **5 秒 keep-alive**，而浏览器把空闲连接
-  留得更久，所以"离开面板一会儿再切回来"的第一次请求可能复用到一条已被服务端关闭的连接，
-  浏览器报 `Failed to fetch`（请求根本没到宿主）。客户端对**传输层失败**立即重试一次（250 ms），
-  对 `HTTP 4xx/5xx` 不重试（那是真实答复），并把出错后的重试间隔从 60 秒缩短到 3 秒，
-  所以这类抖动会自愈，真正的失败仍会如实显示成 `HTTP 500` 之类。
-- `filters.scopes` 的计数与 `summary.sessions` 用同一条判定（有用量的会话），两者不会互相矛盾。
+- **Aggregation is maintained incrementally; opening the panel never rescans**: the Host
+  subscribes to `session/event` and folds each committed `assistant/message` into its
+  session (`applyEventToCell`, the same logic `foldSession` uses for a full fold —
+  including the detail that a message without usage still counts toward `messages`).
+  Therefore:
+  - During a run there is **no periodic full scan** (older versions did one every 5
+    minutes; that is gone).
+  - Opening the panel reads the in-memory folds and **does not read logs**; one request
+    costs `O(sessions + active days × models)`, not a constant (about 2 ms for 24
+    sessions).
+  - **A restart no longer re-reads unchanged logs**: each start first asks
+    `sessionPersistence.list()` for one revision per session (directory metadata plus
+    the log's header frame, without decompressing the body) and compares it with the one
+    stored in `folds.json`; a match is skipped. Measured on 24 sessions: a full read
+    (137 MB plaintext, 38k events) takes about 2.3 s, the metadata scan about 4 ms.
+  - The decision is **trust by default off**: skipping is allowed only when
+    `location.kind === 'jsonl'` and both `revision` and `sizeBytes` are present; any
+    mismatch falls back to reading. A different backend, an older Host, or a missing
+    service therefore behaves exactly like 2.1.x.
+  - A running (`live`) session's file may trail its memory, so it is judged by
+    `observeSession()`'s `cursor` instead: skip when the fold cursor already reaches the
+    end of the log (that call copies no events and touches no disk).
+  - Backstops: `?refresh=1`, a change of the fold semantics version (see
+    `FOLD_LOGIC_VERSION`), and **more than 7 days since the last full pass** all force
+    one complete re-fold. Revision comparability across processes is a property of the
+    JSONL backend's implementation, not a promise of the service contract; those 7 days
+    exist for that reason.
+  - A session that first appears during a run is rescanned by itself (parallel batches,
+    `BATCH_SIZE = 4`).
+  - Folded results are mirrored to `$DSH_HOME/usage-stats/folds.json` (about 1 KB per
+    session, 2 s debounce, flushed on unload and exit), so **the first open after a
+    restart shows numbers immediately**. **A revision is written only together with the
+    fold it describes**: a session whose read failed or was skipped never carries a new
+    revision, otherwise the next start would believe the log had already been folded and
+    silently lose usage.
+  - Live events arriving during a fold are neither lost nor double counted: the whole
+    "reading → result published" window for that session is marked as folding, events
+    are buffered per session (`tail`), and replayed in `event.seq` order during the
+    synchronous commit (`commitFold`). A newer in-memory result is never overwritten by
+    an older snapshot either. In a parallel batch a slow session does not cost a fast one
+    its events.
+- The toolbar's **Refresh** button is a real **full re-fold** (`?refresh=1` ignores the
+  "already folded" cache and re-reads everything), for when you suspect the numbers are
+  off. While the session list is not yet available the toolbar shows
+  `Reading session list…`; during a rescan it shows `Summarizing n/m sessions…`. Neither
+  ever claims "no usage data to show" — as long as the live call window has entries, the
+  table keeps showing them.
+- **The range selector governs the charts**: the trend chart, model usage (donut plus
+  the model rows beside it) and token composition are computed for the chosen range
+  (last 7 or 30 days); **the six cards stay lifetime totals** ("most used model" ranks
+  over all history too), and the heatmap is always the last year. Switching the range
+  moves the donut's centre total and every model share together (`rangeTokens` is the
+  range total, `summary.totalTokens` on the cards is the lifetime total; the two are not
+  supposed to be equal).
+- The trend chart defaults to bars for 7 days and monotone lines for 30; the top-right
+  control toggles between the two for the current range only.
+- **Every visit to the panel starts at "last 7 days + bars"**: range and chart type are
+  transient panel state, so leaving and coming back does not remember 30 days / lines
+  (the component remounts on a panel switch; verified on 0.2.x and 0.3.0-rc.1). A
+  remount also fetches once, but because aggregation is incremental that request only
+  reads memory.
+- The "Tokens" card's main number is `input + output + cache read + cache write`, and
+  its subtitle spells all three out, so the total is not mistaken for "input+output"
+  (with caching sessions, cache reads are usually the bulk).
+- The donut and the model rows on its right share **one slice list**: Top 3 plus "Other
+  models", colours matched one to one — you never get six models listed while the donut
+  has three sectors.
+- The trend chart's model series come from the **current range** (not the historical top
+  N): a model active only in recent days still gets a line and a legend entry; models
+  beyond the palette are merged into one "Other models" series so they do not share a
+  colour.
+- The line style follows ZCode and kindred-7: **Fritsch–Carlson monotone cubic
+  interpolation** (equivalent to Recharts `type="monotone"`, so it does not overshoot
+  like Catmull-Rom), 1.6 px strokes, horizontal dashed grid lines only, a Y-axis
+  maximum of the **single-model single-day peak** (not the day total, which would flatten
+  multi-model curves), an x-axis date label about every 6 days, and a hover vertical
+  rule with each model's value for that day (plus small dots when the range is ≤ 14
+  days).
+- Days are split in the Host's local timezone (the same clock as the desktop client).
+- The heatmap's window length comes from the Host (the payload's `heatmapWeeks`); the
+  client no longer hard-codes 53 columns, and the weekday abbreviations on the left are
+  generated by `Intl.DateTimeFormat` for the current language.
+- **Main task / subtask** follows DSH's semantics: only `origin === 'subagent'` or a
+  positive `delegationDepth` makes a subtask; **a session you forked yourself is still a
+  main task** (it carries `parentSession`, but that is a fork marker used only to dedupe
+  the inherited prefix, not for this classification).
+- Keyboard accessibility: the heatmap is exposed to screen readers as one image
+  (`role="img"` plus a one-sentence summary); its 371 cells and the chart bars are not
+  in the Tab order, so you do not need hundreds of Tabs to reach the pagination buttons;
+  the call table has `scope="col"` headers and its pager buttons have a focus outline;
+  scan progress is not announced cell by cell (`aria-live` only applies once a scan has
+  finished); and tooltips are clamped inside the viewport so a corner cell does not float
+  off screen. **Known limitation**: per-day values in the heatmap and trend chart are
+  mouse-hover only; keyboard and screen-reader users get the whole-chart summary rather
+  than daily numbers.
+- CSV export adds a UTF-8 BOM (so Chinese paths open correctly in Excel) and prefixes
+  cells starting with `= + - @` with `'` so model names or paths are not evaluated as
+  formulas.
+- If a session log **cannot be read** (corrupt, mid-migration, temporarily locked), that
+  session keeps its previous numbers instead of erasing already counted usage, and is
+  retried after a 15 s cooldown; if a session is **deleted** (no longer in
+  `listSessions`), its fold is removed on the next rescan/refresh — statistics follow
+  the conversation.
+- **The call table** is a live rolling window that never takes part in a log scan: the
+  Host subscribes to `session/event` and records each committed `assistant/message` that
+  carries `usage`; capacity comes from the Host (the payload's `callsLimit`, currently
+  100 — beyond that the oldest row rolls out).
+  - The window is mirrored to `$DSH_HOME/usage-stats/recent-calls.json` (about 20 KB,
+    atomic write, 1.5 s debounce, plus one flush when the plugin unloads for a
+    disable/upgrade). Note this is a **global file** shared by multiple profiles; a hard
+    kill loses at most the last 1.5 s of records.
+  - The page shows 20 rows at a time, columns: time / model / input / output / cache rate
+    / **step duration** / provider, with no filtering, sorting, or grouping. Duration is
+    `step/start` → `assistant/message`, i.e. **the wall-clock time of the whole step
+    (including tool execution and retries)**, not a single request's latency. When the
+    two model names differ, the model column shows `requested model → upstream-reported
+    model`.
+  - **The upstream model name is best-effort**: it comes from
+    `assistant/message`'s `source.replayState.response.responseModel`, the raw response
+    field the llm-pi-ai adapter keeps. In that envelope `model` is by contract **the
+    requested model** (`model: requestedModel`), so only `responseModel` proves what the
+    upstream answered; when it is absent the column shows only the requested route, each
+    record carries `modelSource: 'upstream' | 'route'`, and hovering the model column
+    shows the source. ⚠️ **DSH 0.3 stopped writing this field**: of the 264
+    `assistant/message` events recorded on this machine since 2026-12-11, zero carry it
+    (the gateway used to report `deepseek-flash`), so logs from the new version show only
+    the route name — the upstream/adapter no longer provides the information, it is not
+    something the plugin fails to read. Calls recorded before the upgrade keep their real
+    model names.
+  - **Clearing the history**: fully quit Harness, then delete the file. Deleting it while
+    running does not help — the in-memory window writes it back together with new records
+    on the next flush.
+- When the plugin version and the Host interface do not match (for example right after
+  an update before a restart), the page says "Plugin updated, please restart"; when only
+  the call table is stale, that block alone asks for a restart and the rest still renders.
+- A failed scan never masquerades as a refresh: `updatedAt` advances only when a fold
+  **succeeds** or a live event changes the numbers; on failure the last successful time
+  is kept (empty if the first attempt failed), an error banner is shown, and after a
+  15 s cooldown the page's polling retries automatically — or click **Retry** to try
+  again immediately. `lastScanMs` in the payload is the duration of the last successful
+  fold, for judging the cost of the corpus size.
+- **The UI shows no "updated at xx:xx"**: aggregation is maintained live, and a timestamp
+  would only make the numbers look stale. The toolbar shows progress text only while a
+  rescan runs and is blank otherwise; `updatedAt` remains in the payload for
+  troubleshooting. To force a reconcile, use the toolbar's **Refresh**.
+- **A failed request is retried automatically**: the Host HTTP server keeps Node's
+  default **5 s keep-alive**, while the browser holds idle connections much longer, so
+  the first request after leaving the panel for a while can reuse a connection the
+  server has already closed; the browser reports `Failed to fetch` (the request never
+  reached the Host). The client retries **transport-level failures** once immediately
+  (250 ms) and does not retry `HTTP 4xx/5xx` (those are real answers); it also shortened
+  the post-error retry from 60 s to 3 s, so such glitches heal themselves while a real
+  failure still shows up as `HTTP 500` and so on.
+- `filters.scopes` counts and `summary.sessions` use the same predicate (sessions with
+  usage), so they never contradict each other.
 
-## 已知限制与后续计划
+## Known limitations and future plans
 
-- **revision 的跨进程可比性不是契约**：`sessionPersistence` 的文档只承诺"同一服务实例内的两个
-  revision 可以比较"。JSONL 后端把 revision 取成文件的 `dev:ino:size:mtimeNs:ctimeNs`，
-  所以重启后仍然可比；但这属于实现细节，换后端就可能不再成立。因此：只有 `kind === 'jsonl'`
-  且字段齐全时才允许跳过，另有 **7 天一次的全量重折**兜底。最坏情况是某个后端的数字最多滞后一周，
-  不会永久停在错误的数上。改折叠语义（`applyEventToCell` / `foldSession`）时**必须同时给
-  `FOLD_LOGIC_VERSION` 加一**，否则旧语义算出的折叠会被当成有效缓存继续沿用。
-- **未物化的会话不会被跳过**：新建但还没落盘的会话，`stat` 不返回 `location` / `sizeBytes`，
-  取不到可信 revision，于是照常读取——这是有意的，读一次总比漏一次好。
-- 增量折叠成立的前提是"该会话至少被完整折过一次"：未折过的会话若先收到实时事件，只登记为
-  `pending`，等下一次请求补扫，不会用部分事件算出偏低的数字。`pending` 只在本轮 `listSessions`
-  确实覆盖到它时才清除，所以"扫描期间新建的会话"不会被丢掉。**残留情况**：某个 `pending` 连续
-  5 次都不出现在会话列表里（例如日志被外部拷贝进来、从未产生事件）就会被放弃，这类会话需要
-  点一次「刷新」或重启才能进入统计。
-- 读日志的两处调用都有 **60 秒超时**：`listSessions` 超时按整轮失败处理（保留 `scanning` 释放、
-  冷却后重试），单个 `readSession` 超时按"读不出来"处理（保留旧折叠、计入 `unreadable` 重试），
-  所以 persistence 卡住不会让进度条永远转。
-- 明细窗口与折叠镜像都是**全局文件**而非按 profile 隔离，多 profile 会共用。
-- 支持规模：折叠结果约占 760 B/会话（24 个会话的 `folds.json` 为 18 KB）；日常请求**不读日志**，
-  但 `buildSnapshot` 每次仍会遍历全部折叠结果与活跃天/模型（`O(会话 + 天 × 模型)`，当前 24 个会话
-  约 2 ms），`folds.json` 也是整体重写（上千会话时约 1 MB/2 秒，需要的话可改成分片写）。
+- **Revision comparability across processes is not a contract**: the `sessionPersistence`
+  documentation only promises that two revisions from the same service instance are
+  comparable. The JSONL backend derives its revision from the file's
+  `dev:ino:size:mtimeNs:ctimeNs`, so it stays comparable across a restart — but that is
+  an implementation detail that could stop holding with another backend. Hence a skip
+  requires `kind === 'jsonl'` with all fields present, and there is a **7-day full
+  re-fold** as a backstop. In the worst case a backend's numbers lag up to a week; they
+  never stay wrong forever. When changing fold semantics (`applyEventToCell` /
+  `foldSession`) you **must also bump `FOLD_LOGIC_VERSION`**, otherwise folds computed
+  under the old semantics keep being treated as valid cache.
+- **Unmaterialized sessions are never skipped**: for a session that exists but has not
+  been written to disk yet, `stat` returns no `location` / `sizeBytes`, so no trusted
+  revision can be obtained and it is read as usual — intentional: reading once is better
+  than missing once.
+- Incremental folding assumes "the session has been folded at least once in full": an
+  unfolded session that first receives a live event is only recorded as `pending` and
+  rescanned by the next request, never counted from partial events with a too-low
+  number. A `pending` entry is cleared only when this round's `listSessions` really
+  covers it, so a session created during a scan is not lost. **Residual case**: a
+  `pending` id that is absent from the session list 5 times in a row (for example a log
+  copied in externally that never produced an event) is dropped, and such a session
+  needs one **Refresh** or a restart to enter the statistics.
+- Both log-reading calls have a **60 s timeout**: a `listSessions` timeout fails the
+  whole pass (releasing `scanning` and retrying after the cooldown); an individual
+  `readSession` timeout counts as "unreadable" (keeping the old fold and counting it as
+  `unreadable` for retry), so a wedged persistence layer cannot leave the progress
+  indicator spinning forever.
+- Both the call window and the fold mirror are **global files**, not per-profile; multiple
+  profiles share them.
+- Scale: a fold is about 760 B per session (18 KB of `folds.json` for 24 sessions). A
+  normal request **does not read logs**, but `buildSnapshot` still walks every fold and
+  every active day/model (`O(sessions + days × models)`, about 2 ms for 24 sessions), and
+  `folds.json` is rewritten whole (about 1 MB every 2 s at a thousand sessions; sharded
+  writes are possible if ever needed).
 
-## 自检
+## Self-check
 
-八个套件都不依赖浏览器，也不需要安装任何依赖；在仓库根目录直接跑：
+All eight suites are browser-free and need no installed dependencies; run them from the
+repository root:
 
 ```powershell
-npm test                        # 依次跑下面八个
-node test\host.test.mjs         # 宿主半：折叠口径、分叉/子任务分类、筛选、路由
-node test\calls.test.mjs        # 调用明细：窗口上限、最新在前、耗时、上游模型、scope 过滤、重启恢复
-node test\scan.test.mjs         # 扫描生命周期：失败上报、不伪装成刷新、冷却重试、卸载清空
-node test\range.test.mjs        # 区间口径：环形图与构成跟随 7/30 天，卡片保持累计
-node test\incremental.test.mjs  # 增量折叠：实时事件不再重读日志，且结果与整段折叠逐字段相等
-node test\gate.test.mjs         # revision 门控：未变不重读、变更/尺寸/后端类型/失败读/语义版本/7 天兜底/旧文件升级
-node test\consistency.test.mjs  # 合并一致性：无 usage 消息、读取中/批量快慢窗口的 live 事件、pending 保留、force 重读、空语料
-node test\client.test.mjs       # 浏览器半：渲染冒烟、格式化、CSV、气泡几何、中英文案完整性
+npm test                        # runs the eight suites below in order
+node test\host.test.mjs         # Host half: fold semantics, fork/subtask classes, filters, route
+node test\calls.test.mjs        # call window: cap, newest first, duration, upstream model, scope filter, restart restore
+node test\scan.test.mjs         # scan lifecycle: failure reporting, no fake refresh, cooldown retry, unload cleanup
+node test\range.test.mjs        # range semantics: donut and composition follow 7/30 days, cards stay lifetime
+node test\incremental.test.mjs  # incremental folding: live events no longer re-read logs, result equals a full fold field by field
+node test\gate.test.mjs         # revision gate: unchanged skip, changed/size/backend kind/failed read/logic version/7-day backstop/v1 upgrade
+node test\consistency.test.mjs  # merge consistency: usage-less messages, live events during/between reads, pending retention, forced re-read, empty corpus
+node test\client.test.mjs       # browser half: render smoke, formatting, CSV, tooltip geometry, zh/en dictionary completeness
 ```
 
-CI 配置在 `.github/workflows/test.yml`（Ubuntu + Windows × Node 22/24，只跑 `npm test`）。
-`client.test.mjs` 会在 `test` 下生成 `client.probe.mjs`（源码副本加测试探针），可随时删除。
+CI lives in `.github/workflows/test.yml` (Ubuntu + Windows × Node 22/24, runs `npm
+test`). `client.test.mjs` generates `test/client.probe.mjs` (a copy of the source with
+test probes) which can be deleted at any time.
 
 ## License
 
-MIT，见 `LICENSE`。界面布局、CSS 度量和中英文案取自 lanlandeli/dsh-usage-stats（MIT），
-原项目的版权与许可声明保留在 `NOTICE` 中；Host / Client 的实现是针对 DSH 0.2.x 接口的重写。
+MIT, see `LICENSE`. The layout, CSS metrics, and zh/en copy come from
+lanlandeli/dsh-usage-stats (MIT); the original copyright and permission notice is kept
+in `NOTICE`. The Host / Client implementation is a rewrite against the DSH 0.2.x
+interfaces.
