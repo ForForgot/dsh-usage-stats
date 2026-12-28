@@ -2,6 +2,24 @@
 
 All notable changes to this package. Versions follow [semver](https://semver.org/).
 
+## 3.0.2 — 2026-12-28
+
+Runs on DSH 0.4 as well as 0.2 and 0.3. No code change: only the peer ranges that
+gate installation had gone stale.
+
+- **Peer ranges widened to `>=0.2.0-0 <0.5.0-0`** for all six declared DSH
+  packages. DSH `0.4.0-rc.1` refused 3.0.1 with `incompatible-version` before any
+  code was loaded; with the ranges updated the bundle passes the check and the
+  existing capability-based fence keeps working unchanged.
+- **Verified on `0.4.0-rc.1`** (Windows Desktop): every surface the plugin uses
+  is unchanged — `sessionQuery.listSessions` / `readSession` / `observeSession`,
+  `sessionPersistence.stat` / `list`, the JSONL revision format and
+  `location.kind: 'jsonl'`, `session/event` as `(session, event)`,
+  `slots.inject` / `slots.register`, `layout.selectPanel`, the `locale` service
+  (`getSnapshot` / `register` / `bind` / `subscribe`), the `sidebar.panellist` and
+  `main` slots, the module loader, and all fourteen theme tokens. The 0.4 upgrade
+  guides reach none of these surfaces.
+
 ## 3.0.1 — 2026-12-15
 
 Documentation only; no code change.

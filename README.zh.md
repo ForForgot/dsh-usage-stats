@@ -63,8 +63,8 @@ dsh plugin --profile desktop add "<此目录>" -w
 或在 Harness 内由插件管理器以本地目录安装为本 bundle。装完 **完全退出 Harness Desktop
 再启动**（宿主半是进程内模块），浏览器 `Ctrl+F5` 刷新一次。
 
-兼容性由 `package.json` 的 `peerDependencies` 声明（`>=0.2.0-0 <0.4.0-0`，覆盖 0.2.x 与 0.3.x
-及其预发布版）；运行时大版本不匹配时，插件管理器会在安装阶段拒绝，而不是装完才坏。
+兼容性由 `package.json` 的 `peerDependencies` 声明（`>=0.2.0-0 <0.5.0-0`，覆盖 0.2.x、0.3.x 与
+0.4.x 及其预发布版）；运行时大版本不匹配时，插件管理器会在安装阶段拒绝，而不是装完才坏。
 清单里的 `dsh.client.inject` 只列“必须先加载”的包（layout / sidebar）；浏览器半用到的
 `slots` / `locale` / `layout` 服务由 client runtime 提供，插件在自身 `inject` 里声明并等待它们就绪。
 
@@ -73,11 +73,12 @@ dsh plugin --profile desktop add "<此目录>" -w
 | 版本 | 结论 |
 |---|---|
 | 0.2.1-rc.2、0.2.1-rc.3、0.2.2-rc.1、0.2.2-rc.3、0.2.2-rc.5 | 可用 |
-| 0.3.0-rc.1 | 可用（3.0.0 起）。2.x 会被拒：peer 范围为 `<0.3.0-0`，且 `ctx.connection.requestRejection` 已被删除 |
+| 0.3.0-rc.1、0.3.0-rc.4 | 可用（3.0.0 起）。2.x 会被拒：peer 范围为 `<0.3.0-0`，且 `ctx.connection.requestRejection` 已被删除 |
+| 0.4.0-rc.1 | 可用（3.0.2 起）。更早的 3.0.x 会被拒：peer 范围为 `<0.4.0-0` |
 
 每次升级都实测过：Loader 行 `fiberPhase: active`、路由鉴权生效（未认证被拒）、
 `sidebar.panellist` 与 `main` 的 slot 注册 active、聚合卡片有数据、实时调用明细能取到
-升级后产生的调用。0.3 的 `sessionPersistence` / `sessionQuery` 契约、JSONL revision 格式、
+升级后产生的调用。0.3 与 0.4 的 `sessionPersistence` / `sessionQuery` 契约、JSONL revision 格式、
 `(session, event)` 事件签名与全部主题 token 均与 0.2 一致，因此 revision 门控无需改动。
 
 ## 口径与细节

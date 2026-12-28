@@ -80,24 +80,25 @@ Either way, **fully quit Harness Desktop and start it again** (the Host half is 
 in-process module), then refresh the browser once with `Ctrl+F5`.
 
 Compatibility is declared in `package.json` `peerDependencies`
-(`>=0.2.0-0 <0.4.0-0`, covering 0.2.x and 0.3.x and their prereleases). When the runtime
-major does not match, the plugin manager refuses at install time instead of breaking
-after installation. The manifest's `dsh.client.inject` lists only packages that must
-load first (layout / sidebar); the `slots` / `locale` / `layout` services the browser
-half uses come from the client runtime, and the plugin declares them in its own `inject`
-and waits for them.
+(`>=0.2.0-0 <0.5.0-0`, covering 0.2.x, 0.3.x, and 0.4.x and their prereleases). When
+the runtime major does not match, the plugin manager refuses at install time instead
+of breaking after installation. The manifest's `dsh.client.inject` lists only packages
+that must load first (layout / sidebar); the `slots` / `locale` / `layout` services the
+browser half uses come from the client runtime, and the plugin declares them in its own
+`inject` and waits for them.
 
 Verified runtimes (Windows Desktop):
 
 | Version | Result |
 |---|---|
 | 0.2.1-rc.2, 0.2.1-rc.3, 0.2.2-rc.1, 0.2.2-rc.3, 0.2.2-rc.5 | Works |
-| 0.3.0-rc.1 | Works (from 3.0.0). 2.x is refused: its peer range is `<0.3.0-0` and `ctx.connection.requestRejection` was removed |
+| 0.3.0-rc.1, 0.3.0-rc.4 | Works (from 3.0.0). 2.x is refused: its peer range is `<0.3.0-0` and `ctx.connection.requestRejection` was removed |
+| 0.4.0-rc.1 | Works (from 3.0.2). Earlier 3.0.x is refused: its peer range is `<0.4.0-0` |
 
 Each upgrade was checked on the live installation: the Loader row reports
 `fiberPhase: active`, the route fence rejects unauthenticated requests, the
 `sidebar.panellist` and `main` slot registrations are active, the metric cards have
-data, and the call table picks up calls made after the upgrade. On 0.3 the
+data, and the call table picks up calls made after the upgrade. On 0.3 and 0.4 the
 `sessionPersistence` / `sessionQuery` contracts, the JSONL revision format, the
 `(session, event)` event signature, and all theme tokens are unchanged from 0.2, so the
 revision gate needed no changes.
