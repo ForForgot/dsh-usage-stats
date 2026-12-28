@@ -11,8 +11,8 @@ export.
 
 The layout and information structure follow
 [lanlandeli/dsh-usage-stats](https://github.com/lanlandeli/dsh-usage-stats) (MIT); the
-data layer is rewritten against the current dsh 0.2.x / 0.3.x interfaces and does not
-depend on that project's legacy runtime.
+data layer is rewritten against the current dsh 0.2.x / 0.3.x / 0.4.x interfaces and
+does not depend on that project's legacy runtime.
 
 ## Data sources
 
@@ -323,5 +323,5 @@ test probes) which can be deleted at any time.
 
 MIT, see `LICENSE`. The layout, CSS metrics, and zh/en copy come from
 lanlandeli/dsh-usage-stats (MIT); the original copyright and permission notice is kept
-in `NOTICE`. The Host / Client implementation is a rewrite against the DSH 0.2.x
+in `NOTICE`. The Host / Client implementation is a rewrite against the DSH 0.2.x–0.4.x
 interfaces.

@@ -40,7 +40,7 @@ export const name = 'usage-stats';
  */
 export const inject = ['webServer', 'sessionQuery'];
 
-/** Absolute pathname the Host registers; the browser addresses it document-relative. */
+/** Absolute pathname the Host registers and the browser requests. */
 const ROUTE_PATH = '/usage-stats/summary';
 
 /** After a failed scan, wait this long before retrying on a later request. */
@@ -147,7 +147,7 @@ const state = {
   total: 0,
   done: 0,
   scanning: false,
-  /** When the last successful fold finished; `null` until one succeeds. */
+  /** When the last successful fold finished; 0 until one succeeds. */
   finishedAt: 0,
   /** When the last attempt started, successful or not (retry cooldown). */
   lastAttemptAt: 0,
@@ -1042,14 +1042,6 @@ function buildSnapshot(query) {
 }
 
 /**
- * Start one background fold pass.
- *
- * Sessions already folded end to end in this process are skipped: their usage
- * arrives through `session/event` from now on. That makes a normal pass cost
- * O(new or unseen sessions) instead of O(corpus); `force` (the refresh button)
- * deliberately re-reads everything.
- */
-/**
  * A persistence snapshot's revision, when this build is willing to trust it.
  *
  * Only a backend that derives the revision from durable file identity produces a
@@ -1352,16 +1344,19 @@ function queryOf(req) {
  * status to use (401 for an unauthenticated request) or undefined to allow.
  * DSH 0.3 removed it: the framework authorizes the route itself and defaults
  * `auth` to `required`, so a route registered without an `auth` policy is
- * fenced exactly as before. Resolving this per request, rather than at load
- * time, keeps working whichever of the two services the Host mounts, and keeps
- * 0.2 profiles fenced instead of silently open.
+ * fenced exactly as before. Resolving this on every request, rather than
+ * capturing it once when the plugin loads, also covers a 0.2 Host where the
+ * `connection` service mounts after this plugin (it is not a hard dependency),
+ * so a 0.2 profile stays fenced instead of silently open.
  */
 function manualFenceOf(ctx) {
   let connection;
   try {
-    connection = typeof ctx.get === 'function' ? ctx.get('connection') : undefined;
+    connection = typeof ctx.get === 'function'
+      ? ctx.get('connection')
+      : Reflect.get(ctx, 'connection');
   } catch {
-    // A Context without `get` is a Host too old to have the service: rely on `auth`.
+    // A Context without the service, or without `get`, relies on the new `auth` rule.
     return null;
   }
   if (!connection || typeof connection.requestRejection !== 'function') return null;
@@ -1370,9 +1365,9 @@ function manualFenceOf(ctx) {
 
 /** Host plugin body. */
 export function apply(ctx) {
-  // One lookup per load: the service, when present, is mounted with the Host.
-  const fence = manualFenceOf(ctx);
   const rejected = (req, res) => {
+    // Looked up per request: on 0.2 `connection` may mount after this plugin.
+    const fence = manualFenceOf(ctx);
     if (fence === null) return false;
     const rejection = fence.requestRejection(req);
     if (rejection === undefined) return false;

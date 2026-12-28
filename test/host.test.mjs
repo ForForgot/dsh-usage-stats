@@ -229,7 +229,15 @@ check('0.3 route relies on the default auth policy', 'auth' in modern, false);
 const hostWithoutGet = await routeOf(undefined);
 check('a host without ctx.get still answers', (await ask(hostWithoutGet)).status, 200);
 
-
+// A 0.2 Host may mount `connection` after this plugin loads (it is no longer a
+// hard dependency). The fence must be resolved per request, not captured once.
+let lateConnection;
+const lateMounted = await routeOf(() => lateConnection);
+check('0.2 connection absent at load still answers', (await ask(lateMounted)).status, 200);
+lateConnection = { requestRejection: () => 401 };
+check('0.2 connection mounted later fences the next request', (await ask(lateMounted)).status, 401);
+lateConnection = { requestRejection: () => undefined };
+check('0.2 connection allowing later requests', (await ask(lateMounted)).status, 200);
 
 rmSync(home, { recursive: true, force: true });
 

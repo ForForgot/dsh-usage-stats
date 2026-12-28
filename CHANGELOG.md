@@ -2,6 +2,20 @@
 
 All notable changes to this package. Versions follow [semver](https://semver.org/).
 
+## 3.0.3 — 2026-12-28
+
+- **0.2 fence: resolve `connection` per request.** Since 3.0.0 the Host service
+  was looked up once in `apply()`. On a DSH 0.2 Host, where `connection` may mount
+  after this plugin (it is not a hard dependency), that captured `null` and left
+  the route unfenced. The service is now resolved on every request, with the
+  direct `connection` property as fallback for a Host without `ctx.get`; 0.3 and
+  0.4 still rely on the Host's default `auth: 'required'`.
+- Added host tests covering a 0.2 `connection` service that mounts after the
+  plugin loads, then refuses and later allows requests.
+- Comment and README cleanups: remove a duplicated JSDoc block, correct the stale
+  "document-relative route" comments, and include DSH 0.4.x in the README's
+  data-layer and licence descriptions (both languages).
+
 ## 3.0.2 — 2026-12-28
 
 Runs on DSH 0.4 as well as 0.2 and 0.3. No code change: only the peer ranges that

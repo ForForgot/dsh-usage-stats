@@ -8,7 +8,7 @@ DeepSeek Harness 桌面版（Web UI）的用量仪表盘插件：侧边栏多一
 支持工作区/任务筛选、刷新与 CSV / JSON 导出。
 
 界面与信息结构参考 [lanlandeli/dsh-usage-stats](https://github.com/lanlandeli/dsh-usage-stats)（MIT）；
-数据层是按 dsh 0.2.x / 0.3.x 的现行接口重写的，不依赖它的旧运行时。
+数据层是按 dsh 0.2.x / 0.3.x / 0.4.x 的现行接口重写的，不依赖它的旧运行时。
 
 ## 数据来源
 
@@ -225,4 +225,4 @@ CI 配置在 `.github/workflows/test.yml`（Ubuntu + Windows × Node 22/24，只
 ## License
 
 MIT，见 `LICENSE`。界面布局、CSS 度量和中英文案取自 lanlandeli/dsh-usage-stats（MIT），
-原项目的版权与许可声明保留在 `NOTICE` 中；Host / Client 的实现是针对 DSH 0.2.x 接口的重写。
+原项目的版权与许可声明保留在 `NOTICE` 中；Host / Client 的实现是针对 DSH 0.2.x–0.4.x 接口的重写。

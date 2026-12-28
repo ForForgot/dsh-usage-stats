@@ -9,7 +9,7 @@
  * daily token bar chart; a model-share donut; and the token composition.
  *
  * All numbers come pre-aggregated from the Host half
- * (`usage-stats/summary`), which folds the local Session logs.
+ * (`/usage-stats/summary`), which folds the local Session logs.
  */
 window.__ModuleLoader__.load({
   id: '@forforgot/dsh-usage-stats',
